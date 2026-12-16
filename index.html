@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prova copione</title>
+<meta name="theme-color" content="#7d1424">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Prova copione">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16090c);--ink:light-dark(#1d1416,#f6eef0);--soft:light-dark(#6b5a5e,#bba9ad);--line:light-dark(#eadfe1,#3a2328);--red:#7d1424;--red2:light-dark(#9b1b2f,#d24a5e);--card:light-dark(#faf5f6,#22121a);--ok:light-dark(#127a3c,#4cd383);--bad:light-dark(#c0182f,#ff6b7d);--gold:#f2b632}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:48px;padding:0 18px;border-radius:12px;border:2px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+button.main{background:var(--red);border-color:var(--red);color:#fff}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.45}
+header{background:var(--red);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 14px;display:flex;align-items:center;gap:12px}
+header h1{margin:0;font-size:24px;line-height:1.1;flex:1}
+header button{background:transparent;border-color:rgba(255,255,255,.5);color:#fff;min-height:44px}
+main{max-width:860px;margin:0 auto;padding:18px 16px 40px}
+.hidden{display:none!important}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.status{padding:12px 16px;background:var(--card);border-left:5px solid var(--gold);border-radius:8px;margin-bottom:18px;font-size:15px}
+.status.ready{border-color:var(--ok)}.status.err{border-color:var(--bad)}
+h2{font-size:21px;margin:26px 0 10px}
+.list{display:grid;gap:10px}
+.item{display:flex;gap:10px;align-items:center;padding:12px 14px;border:2px solid var(--line);border-radius:12px;flex-wrap:wrap}
+.item b{flex:1 1 200px}
+textarea{width:100%;min-height:220px;border:2px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);font-size:16px}
+input[type=text]{width:100%;border:2px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);font-size:16px;min-height:48px}
+select{min-height:48px;border:2px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bg);font-size:16px;max-width:100%}
+.chars{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.chars label{display:flex;gap:10px;align-items:center;padding:10px 12px;border:2px solid var(--line);border-radius:12px;cursor:pointer;min-height:48px}
+.chars input{width:22px;height:22px;accent-color:var(--red);flex:none;margin:0}
+.chars span{line-height:1.25}.chars small{display:block;color:var(--soft);font-size:14px}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
+.set label{display:grid;gap:6px;font-weight:600;font-size:15px}
+.set input[type=range]{width:100%;accent-color:var(--red)}
+.hint{color:var(--soft);font-size:15px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <button id="back" class="hidden" aria-label="Indietro">‹ Indietro</button>
+  <h1 id="title">Prova copione</h1>
+</header>
+
+<main>
+<div id="model" class="status">Riconoscimento vocale: preparazione…</div>
+
+<!-- ELENCO COPIONI -->
+<section id="home">
+  <div class="row">
+    <button class="main" id="openFile">Apri un copione (PDF, Word, testo)</button>
+    <button id="pasteBtn">Incolla il testo</button>
+    <input type="file" id="file" accept=".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden">
+  </div>
+  <p class="hint">Da Google Documenti: scarica il copione come PDF o Word (File › Scarica), oppure copia tutto il testo e incollalo.</p>
+  <div id="pasteBox" class="hidden">
+    <h2>Incolla il copione</h2>
+    <input type="text" id="pasteTitle" placeholder="Titolo del copione">
+    <p></p>
+    <textarea id="pasteText" placeholder="Incolla qui il testo. Ogni battuta deve iniziare con il NOME DEL PERSONAGGIO seguito da due punti."></textarea>
+    <p class="row"><button class="main" id="pasteSave">Salva copione</button><button id="pasteCancel">Annulla</button></p>
+  </div>
+  <h2>I tuoi copioni</h2>
+  <div id="scripts" class="list"></div>
+</section>
+
+<!-- PREPARAZIONE -->
+<section id="setup" class="hidden">
+  <h2>Quali personaggi fai tu?</h2>
+  <div id="chars" class="chars"></div>
+  <h2>Da dove parti?</h2>
+  <select id="from"></select>
+  <h2>Impostazioni</h2>
+  <div class="set">
+    <label>Voce che legge gli altri personaggi<select id="voice"></select></label>
+    <label>Velocità di lettura: <span id="rateV"></span><input type="range" id="rate" min="0.7" max="1.5" step="0.05"></label>
+    <label>Secondi di silenzio prima del suggerimento: <span id="waitV"></span><input type="range" id="wait" min="2" max="15" step="1"></label>
+    <label>Precisione richiesta: <span id="precV"></span><input type="range" id="prec" min="60" max="100" step="5"></label>
+  </div>
+  <p></p>
+  <button class="main" id="start">Inizia la prova</button>
+</section>
+
+<!-- PROVA -->
+<style>
+#run{display:grid;gap:14px}
+.scene{color:var(--soft);font-size:14px;font-weight:600}
+.cue{padding:12px 14px;border-radius:12px;background:var(--card);color:var(--soft);font-size:16px}
+.cue b{color:var(--ink)}
+.now{padding:20px 18px;border-radius:16px;border:3px solid var(--line);min-height:180px}
+.now.mine{border-color:var(--red2)}
+.who{font-weight:800;font-size:15px;color:var(--red2);margin-bottom:8px}
+.text{font-size:clamp(20px,4.6vw,27px);line-height:1.45}
+.w{display:inline-block;margin:0 .14em;border-radius:6px;padding:0 .1em}
+.w.hide{color:transparent;background:var(--line);min-width:1.6em}
+.w.got{color:var(--ok)}
+.w.hinted{color:var(--gold);font-weight:700}
+.w.miss{color:var(--bad);text-decoration:underline 3px}
+.paren{color:var(--soft);font-style:italic;font-size:.8em}
+.state{font-weight:700;font-size:17px;display:flex;gap:10px;align-items:center;min-height:30px}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--soft)}
+.listening .dot{background:var(--bad);animation:p 1s infinite}
+.speaking .dot{background:var(--gold)}
+@keyframes p{50%{opacity:.25}}
+.heard{color:var(--soft);font-size:15px;min-height:22px}
+.verdict{font-weight:800;font-size:19px}
+.verdict.good{color:var(--ok)}.verdict.bad{color:var(--bad)}
+.ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+</style>
+<section id="run" class="hidden">
+  <div class="scene" id="rScene"></div>
+  <div class="cue" id="rCue"></div>
+  <div class="now" id="rNow"><div class="who" id="rWho"></div><div class="text" id="rText"></div></div>
+  <div class="state" id="rState"><span class="dot"></span><span id="rStateT"></span></div>
+  <div class="heard" id="rHeard"></div>
+  <div class="verdict" id="rVerdict"></div>
+  <div class="ctrl">
+    <button id="bHint">Suggerisci</button>
+    <button id="bShow">Mostra battuta</button>
+    <button id="bDone">Ho finito</button>
+    <button id="bRetry">Riprova</button>
+    <button id="bPrev">‹ Indietro</button>
+    <button id="bNext" class="main">Avanti ›</button>
+    <button id="bPause">Pausa</button>
+  </div>
+</section>
+</main>
+
+<script src="parser.js"></script>
+<script src="lib/vosk.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
