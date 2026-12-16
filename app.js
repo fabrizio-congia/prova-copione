@@ -34,7 +34,7 @@ async function loadModel() {
   modelBox.className = "status";
   modelBox.textContent = "Riconoscimento vocale: caricamento… La prima volta scarica la voce italiana (circa 50 MB): può volerci qualche minuto. Dopo funziona anche senza internet.";
   try {
-    model = await Vosk.createModel("model/it.tar.gz");
+    model = await Vosk.createModel(new URL("model/it.tar.gz", location.href).href);
     modelBox.className = "status ready";
     modelBox.textContent = "Riconoscimento vocale pronto. Funziona anche senza internet.";
   } catch (e) {
