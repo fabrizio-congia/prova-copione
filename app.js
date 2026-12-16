@@ -9,7 +9,7 @@ const store = {
   set(k, v) { try { localStorage.setItem("pc_" + k, JSON.stringify(v)); return true; } catch { return false; } }
 };
 let scripts = store.get("scripts", []);
-let settings = Object.assign({ voice: "", rate: 1, wait: 5, prec: 85 }, store.get("settings", {}));
+let settings = Object.assign({ rate: 1, wait: 5, prec: 85 }, store.get("settings", {}));
 const saveScripts = () => { if (!store.set("scripts", scripts)) alertBox("Spazio pieno: non riesco a salvare il copione."); };
 const saveSettings = () => store.set("settings", settings);
 function alertBox(t) { const m = $("model"); m.textContent = t; m.className = "status err"; }
@@ -95,13 +95,64 @@ function newRecognizer() {
 
 // ---------- Voce che legge ----------
 let voices = [];
+const TONES = [["1", "Normale"], ["0.75", "Grave"], ["1.3", "Acuto"], ["0.55", "Molto grave"], ["1.6", "Molto acuto"]];
 function loadVoices() {
   voices = (speechSynthesis.getVoices() || []).filter(v => /^it/i.test(v.lang));
-  const sel = $("voice");
-  sel.innerHTML = voices.length ? voices.map(v => `<option value="${esc(v.voiceURI)}">${esc(v.name)}</option>`).join("") : `<option value="">Nessuna voce italiana trovata</option>`;
-  if (settings.voice && voices.some(v => v.voiceURI === settings.voice)) sel.value = settings.voice;
+  // Prima le voci che funzionano senza internet
+  voices.sort((a, b) => (b.localService === true) - (a.localService === true));
+  if (current && !$("setup").classList.contains("hidden")) renderVoices();
 }
 if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+// Voce e tono di ogni personaggio: assegnati in automatico, modificabili
+function castVoices() {
+  if (!current) return {};
+  current.voices = current.voices || {};
+  const others = C.characters(items).map(c => c[0]).filter(n => !current.mine.includes(n));
+  // In automatico solo voci che funzionano senza internet (se ce ne sono)
+  const pool = voices.some(v => v.localService !== false) ? voices.filter(v => v.localService !== false) : voices;
+  const n = Math.max(1, pool.length);
+  let k = 0;
+  for (const name of others) {
+    const cv = current.voices[name];
+    if (cv && (!cv.voice || voices.some(v => v.voiceURI === cv.voice))) { k++; continue; }
+    current.voices[name] = { voice: pool.length ? pool[k % n].voiceURI : "", pitch: TONES[Math.floor(k / n) % TONES.length][0] };
+    k++;
+  }
+  return current.voices;
+}
+function voiceFor(who) {
+  const vs = current && current.voices || {};
+  const part = who && (vs[who] ? who : C.splitWho(who).find(p => vs[p]));
+  const cv = part ? vs[part] : null;
+  return { v: (cv && voices.find(v => v.voiceURI === cv.voice)) || voices[0], pitch: cv ? Number(cv.pitch) : 1 };
+}
+function renderVoices() {
+  castVoices(); saveScripts();
+  const others = C.characters(items).map(c => c[0]).filter(n => !current.mine.includes(n));
+  $("voicesHint").textContent = voices.length
+    ? `Su questo dispositivo ci sono ${voices.length} ${voices.length === 1 ? "voce italiana" : "voci italiane"}. Ogni personaggio ha voce e tono suoi: puoi cambiarli e sentirli con «Senti».`
+    : "Su questo dispositivo non ho trovato voci italiane.";
+  const vOpts = voices.map(v => `<option value="${esc(v.voiceURI)}">${esc(v.name)}${v.localService === false ? " (solo con internet)" : ""}</option>`).join("");
+  const tOpts = TONES.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+  $("voices").innerHTML = others.map(n => `<div class="vrow" data-who="${esc(n)}"><b>${esc(n)}</b>
+    <select data-k="voice" aria-label="Voce di ${esc(n)}">${vOpts}</select>
+    <select data-k="pitch" aria-label="Tono di ${esc(n)}">${tOpts}</select>
+    <button data-try="1">Senti</button></div>`).join("");
+  for (const row of $("voices").children) {
+    const cv = current.voices[row.dataset.who];
+    row.querySelector("[data-k=voice]").value = cv.voice;
+    row.querySelector("[data-k=pitch]").value = cv.pitch;
+  }
+}
+$("voices").onchange = e => {
+  const row = e.target.closest(".vrow"); if (!row) return;
+  current.voices[row.dataset.who][e.target.dataset.k] = e.target.value;
+  saveScripts();
+};
+$("voices").onclick = e => {
+  const row = e.target.closest(".vrow");
+  if (row && e.target.dataset.try) { const n = row.dataset.who; speak("Sono " + n.toLowerCase() + ", e questa è la mia voce.", 1, n); }
+};
 function chunks(t) {
   const parts = t.match(/[^.!?…]+[.!?…]*\s*/g) || [t];
   const out = []; let buf = "";
@@ -110,12 +161,12 @@ function chunks(t) {
   return out;
 }
 let speakToken = 0;
-function speak(text, rateMul = 1) {
+function speak(text, rateMul = 1, who = "") {
   return new Promise(res => {
     if (!("speechSynthesis" in window) || !text.trim()) return res(true);
     speechSynthesis.cancel();
     const my = ++speakToken;
-    const v = voices.find(v => v.voiceURI === settings.voice) || voices[0];
+    const { v, pitch } = voiceFor(who);
     const list = chunks(text);
     let i = 0;
     const next = () => {
@@ -125,6 +176,7 @@ function speak(text, rateMul = 1) {
       if (v) u.voice = v;
       u.lang = v ? v.lang : "it-IT";
       u.rate = settings.rate * rateMul;
+      u.pitch = pitch;
       u.onend = next; u.onerror = next;
       speechSynthesis.speak(u);
     };
@@ -239,6 +291,7 @@ function openSetup(s) {
   $("rate").value = settings.rate; $("wait").value = settings.wait; $("prec").value = settings.prec;
   updLabels();
   show("setup");
+  renderVoices();
 }
 function updLabels() {
   $("rateV").textContent = Number($("rate").value).toFixed(2).replace(".", ",") + "×";
@@ -246,10 +299,10 @@ function updLabels() {
   $("precV").textContent = $("prec").value + "%";
 }
 for (const id of ["rate", "wait", "prec"]) $(id).oninput = () => { settings[id] = Number($(id).value); updLabels(); saveSettings(); };
-$("voice").onchange = () => { settings.voice = $("voice").value; saveSettings(); speak("Buongiorno, sono la voce che legge le battute."); };
 $("chars").onchange = () => {
   current.mine = [...$("chars").querySelectorAll("input:checked")].map(i => i.value);
   saveScripts();
+  renderVoices();
 };
 $("from").onchange = () => { current.from = Number($("from").value); saveScripts(); };
 
@@ -311,7 +364,7 @@ async function startOther(x) {
   $("rText").innerHTML = parenToHtml(x.text);
   if (paused) { setState("", "In pausa"); return; }
   setState("speaking", "Legge " + x.who.toLowerCase() + "…");
-  const done = await speak(C.speakable(x.text));
+  const done = await speak(C.speakable(x.text), 1, x.who);
   if (done && mode === "other" && !paused) { pos++; play(); }
 }
 function startMine(x) {

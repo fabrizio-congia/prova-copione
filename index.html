@@ -43,6 +43,11 @@ select{min-height:48px;border:2px solid var(--line);border-radius:12px;padding:0
 .set label{display:grid;gap:6px;font-weight:600;font-size:15px}
 .set input[type=range]{width:100%;accent-color:var(--red)}
 .hint{color:var(--soft);font-size:15px}
+.voices{display:grid;gap:8px}
+.vrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,.9fr) auto;gap:8px;align-items:center;padding:8px 10px;border:2px solid var(--line);border-radius:12px}
+.vrow b{overflow-wrap:anywhere}
+.vrow select{width:100%}
+@media(max-width:600px){.vrow{grid-template-columns:minmax(0,1fr) auto}.vrow b,.vrow [data-k=voice]{grid-column:1/-1}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -80,9 +85,11 @@ select{min-height:48px;border:2px solid var(--line);border-radius:12px;padding:0
   <div id="chars" class="chars"></div>
   <h2>Da dove parti?</h2>
   <select id="from"></select>
+  <h2>Voci degli altri personaggi</h2>
+  <p class="hint" id="voicesHint"></p>
+  <div id="voices" class="voices"></div>
   <h2>Impostazioni</h2>
   <div class="set">
-    <label>Voce che legge gli altri personaggi<select id="voice"></select></label>
     <label>Velocità di lettura: <span id="rateV"></span><input type="range" id="rate" min="0.7" max="1.5" step="0.05"></label>
     <label>Secondi di silenzio prima del suggerimento: <span id="waitV"></span><input type="range" id="wait" min="2" max="15" step="1"></label>
     <label>Precisione richiesta: <span id="precV"></span><input type="range" id="prec" min="60" max="100" step="5"></label>
