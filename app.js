@@ -111,11 +111,15 @@ function castVoices() {
   // In automatico solo voci che funzionano senza internet (se ce ne sono)
   const pool = voices.some(v => v.localService !== false) ? voices.filter(v => v.localService !== false) : voices;
   const n = Math.max(1, pool.length);
+  // Se il dispositivo ora ha più voci di prima, rifaccio le scelte automatiche
+  const redo = current.voicePool !== pool.length;
+  current.voicePool = pool.length;
   let k = 0;
   for (const name of others) {
     const cv = current.voices[name];
-    if (cv && (!cv.voice || voices.some(v => v.voiceURI === cv.voice))) { k++; continue; }
-    current.voices[name] = { voice: pool.length ? pool[k % n].voiceURI : "", pitch: TONES[Math.floor(k / n) % TONES.length][0] };
+    const keep = cv && cv.auto === false && (!cv.voice || voices.some(v => v.voiceURI === cv.voice));
+    if (!keep && (redo || !cv || !voices.some(v => v.voiceURI === cv.voice)))
+      current.voices[name] = { voice: pool.length ? pool[k % n].voiceURI : "", pitch: TONES[Math.floor(k / n) % TONES.length][0], auto: true };
     k++;
   }
   return current.voices;
@@ -147,6 +151,7 @@ function renderVoices() {
 $("voices").onchange = e => {
   const row = e.target.closest(".vrow"); if (!row) return;
   current.voices[row.dataset.who][e.target.dataset.k] = e.target.value;
+  current.voices[row.dataset.who].auto = false;
   saveScripts();
 };
 $("voices").onclick = e => {
