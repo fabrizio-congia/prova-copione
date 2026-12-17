@@ -134,14 +134,15 @@ function renderVoices() {
   castVoices(); saveScripts();
   const others = C.characters(items).map(c => c[0]).filter(n => !current.mine.includes(n));
   $("voicesHint").textContent = voices.length
-    ? `Su questo dispositivo ci sono ${voices.length} ${voices.length === 1 ? "voce italiana" : "voci italiane"}. Ogni personaggio ha voce e tono suoi: puoi cambiarli e sentirli con «Senti».`
+    ? `Voci italiane su questo dispositivo: ${voices.length}.`
     : "Su questo dispositivo non ho trovato voci italiane.";
-  const vOpts = voices.map(v => `<option value="${esc(v.voiceURI)}">${esc(v.name)}${v.localService === false ? " (solo con internet)" : ""}</option>`).join("");
+  const nice = n => n.replace(/^Microsoft\s+/i, "").replace(/\s*-\s*Italian.*$/i, "").replace(/\(Natural\)/i, "(naturale)");
+  const vOpts = voices.map(v => `<option value="${esc(v.voiceURI)}">${esc(nice(v.name))}${v.localService === false ? " (solo con internet)" : ""}</option>`).join("");
   const tOpts = TONES.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
   $("voices").innerHTML = others.map(n => `<div class="vrow" data-who="${esc(n)}"><b>${esc(n)}</b>
-    <select data-k="voice" aria-label="Voce di ${esc(n)}">${vOpts}</select>
-    <select data-k="pitch" aria-label="Tono di ${esc(n)}">${tOpts}</select>
-    <button data-try="1">Senti</button></div>`).join("");
+    <label>Voce<select data-k="voice">${vOpts}</select></label>
+    <label>Tono<select data-k="pitch">${tOpts}</select></label>
+    <button data-try="1">▶ Ascolta</button></div>`).join("");
   for (const row of $("voices").children) {
     const cv = current.voices[row.dataset.who];
     row.querySelector("[data-k=voice]").value = cv.voice;

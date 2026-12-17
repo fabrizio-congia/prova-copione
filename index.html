@@ -43,11 +43,15 @@ select{min-height:48px;border:2px solid var(--line);border-radius:12px;padding:0
 .set label{display:grid;gap:6px;font-weight:600;font-size:15px}
 .set input[type=range]{width:100%;accent-color:var(--red)}
 .hint{color:var(--soft);font-size:15px}
-.voices{display:grid;gap:8px}
-.vrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,.9fr) auto;gap:8px;align-items:center;padding:8px 10px;border:2px solid var(--line);border-radius:12px}
-.vrow b{overflow-wrap:anywhere}
-.vrow select{width:100%}
-@media(max-width:600px){.vrow{grid-template-columns:minmax(0,1fr) auto}.vrow b,.vrow [data-k=voice]{grid-column:1/-1}}
+.step{display:flex;align-items:center;gap:12px;font-size:22px;margin-top:34px}
+.step span{flex:none;width:36px;height:36px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font-size:18px}
+.lead{font-size:18px;margin:0 0 6px}
+.voices{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px}
+.vrow{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:10px 12px;padding:14px 16px;border:2px solid var(--line);border-left:6px solid var(--red2);border-radius:14px;background:var(--card)}
+.vrow b{grid-column:1/-1;font-size:20px;overflow-wrap:anywhere}
+.vrow label{display:grid;gap:4px;font-size:14px;font-weight:700;color:var(--soft)}
+.vrow select{width:100%;color:var(--ink);font-weight:400}
+.vrow button{grid-column:1/-1}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -81,14 +85,15 @@ select{min-height:48px;border:2px solid var(--line);border-radius:12px;padding:0
 
 <!-- PREPARAZIONE -->
 <section id="setup" class="hidden">
-  <h2>Quali personaggi fai tu?</h2>
+  <h2 class="step"><span>1</span>Quali personaggi fai tu?</h2>
   <div id="chars" class="chars"></div>
-  <h2>Da dove parti?</h2>
-  <select id="from"></select>
-  <h2>Voci degli altri personaggi</h2>
+  <h2 class="step"><span>2</span>Le voci degli altri personaggi</h2>
+  <p class="lead">Per ogni personaggio scegli <b>la voce</b> e <b>il tono</b>. Premi <b>Ascolta</b> per sentire come suona.</p>
   <p class="hint" id="voicesHint"></p>
   <div id="voices" class="voices"></div>
-  <h2>Impostazioni</h2>
+  <h2 class="step"><span>3</span>Da dove parti?</h2>
+  <select id="from"></select>
+  <h2 class="step"><span>4</span>Impostazioni</h2>
   <div class="set">
     <label>Velocità di lettura: <span id="rateV"></span><input type="range" id="rate" min="0.7" max="1.5" step="0.05"></label>
     <label>Secondi di silenzio prima del suggerimento: <span id="waitV"></span><input type="range" id="wait" min="2" max="15" step="1"></label>
@@ -143,8 +148,8 @@ select{min-height:48px;border:2px solid var(--line);border-radius:12px;padding:0
 </section>
 </main>
 
-<script src="parser.js?v=4"></script>
+<script src="parser.js?v=5"></script>
 <script src="lib/vosk.js"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
