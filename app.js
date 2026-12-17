@@ -639,6 +639,18 @@ $("tlDone").onclick = () => {
 };
 $("tlCancel").onclick = () => { stopLine(); $("tl").classList.add("hidden"); ed = null; setState("", "In pausa: premi «Riprendi»."); };
 $("bEdit").onclick = openEditor;
+// Salta avanti fino alla tua prossima battuta: prima senti solo l'attacco (la battuta subito prima)
+$("bSkip").onclick = () => {
+  let m = -1;
+  const startAt = items[pos] && isMine(items[pos]) ? pos + 1 : pos;
+  for (let j = startAt; j < items.length; j++) if (items[j].type === "say" && isMine(items[j])) { m = j; break; }
+  if (m < 0) { setState("", "Non ci sono altre tue battute in questo copione."); return; }
+  const cue = nextSay(m - 1, -1);
+  // se l'attacco è proprio la battuta che sta leggendo, vai direttamente alla tua
+  pos = cue > pos && !isMine(items[cue]) ? cue : m;
+  paused = false; $("bPause").textContent = "Pausa";
+  play();
+};
 $("bHint").onclick = () => { if (mode === "mine") hint(false); };
 $("bShow").onclick = () => {
   if (mode !== "mine") return;
