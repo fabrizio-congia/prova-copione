@@ -1,8 +1,13 @@
 // Voci naturali offline (Paola, Riccardo), pezzi di battuta, pause e tono.
 (function (root) {
+  // Voci naturali: tutte offline dopo il primo scaricamento
   const PIPER = [
-    { id: "piper:paola", file: "it_IT-paola-medium", name: "Paola (naturale)", mb: 63 },
-    { id: "piper:riccardo", file: "it_IT-riccardo-x_low", name: "Riccardo (naturale)", mb: 28 }
+    { id: "kokoro:if_sara", engine: "kokoro", file: "if_sara", name: "Sara (donna)", mb: 93 },
+    { id: "kokoro:im_nicola", engine: "kokoro", file: "im_nicola", name: "Nicola (uomo)", mb: 93 },
+    { id: "piper:serena", engine: "piper", file: "it_IT-serena-high", parts: 2, name: "Serena (donna)", mb: 114 },
+    { id: "piper:paola", engine: "piper", file: "it_IT-paola-medium", name: "Paola (donna)", mb: 63 },
+    { id: "piper:miro", engine: "piper", file: "miro_it-IT", name: "Miro (uomo)", mb: 64 },
+    { id: "piper:riccardo", engine: "piper", file: "it_IT-riccardo-x_low", name: "Riccardo (uomo)", mb: 28 }
   ];
   let worker = null, seq = 0;
   const pending = {};
@@ -19,20 +24,24 @@
     return worker;
   }
   function synth(file, texts, speed) {
+    const v = PIPER.find(p => p.file === file) || {};
     return new Promise((res, rej) => {
       const id = ++seq;
       pending[id] = { res, rej, file };
-      getWorker().postMessage({ id, voice: file, texts, speed });
+      getWorker().postMessage({ id, engine: v.engine || "piper", voice: file, parts: v.parts || 0, texts, speed });
     });
   }
-  const cache = new Map();
+  const cache = new Map(), flying = new Map();
+  // Ogni pezzo si genera una volta sola; le richieste uguali aspettano la stessa
   async function render(file, texts, speed) {
     const key = t => file + "|" + speed + "|" + t;
-    const missing = [...new Set(texts.filter(t => !cache.has(key(t))))];
+    const missing = [...new Set(texts.filter(t => !cache.has(key(t)) && !flying.has(key(t))))];
     if (missing.length) {
-      const r = await synth(file, missing, speed);
-      missing.forEach((t, i) => cache.set(key(t), { pcm: r.pcms[i], rate: r.rate }));
+      const job = synth(file, missing, speed).then(r => { missing.forEach((t, i) => cache.set(key(t), { pcm: r.pcms[i], rate: r.rate })); });
+      missing.forEach(t => flying.set(key(t), job));
+      job.finally(() => missing.forEach(t => flying.delete(key(t)))).catch(() => {});
     }
+    await Promise.all(texts.map(t => flying.get(key(t))).filter(Boolean));
     return texts.map(t => cache.get(key(t)));
   }
   function known(file, speed, text) { return cache.get(file + "|" + speed + "|" + text); }

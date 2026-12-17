@@ -136,7 +136,7 @@ function voiceFor(who) {
 function renderVoices() {
   castVoices(); saveScripts();
   const others = C.characters(items).map(c => c[0]).filter(n => !current.mine.includes(n));
-  $("voicesHint").textContent = "«Paola» e «Riccardo» sono le voci naturali: la prima volta che le usi si scaricano (Paola 63 MB, Riccardo 28 MB), poi funzionano anche senza internet. Le altre sono le voci del dispositivo.";
+  $("voicesHint").textContent = "Le «voci naturali» (Sara, Nicola, Serena, Paola, Miro, Riccardo) si scaricano la prima volta che le usi, poi funzionano anche senza internet. Sara e Nicola insieme 93 MB, Serena 114 MB, Paola 63 MB, Miro 64 MB, Riccardo 28 MB. Le altre sono le voci del dispositivo.";
   const nice = n => n.replace(/^Microsoft\s+/i, "").replace(/\s*-\s*Italian.*$/i, "").replace(/\(Natural\)/i, "(naturale)");
   const vOpts = `<optgroup label="Voci naturali">${Voce.PIPER.map(p => `<option value="${p.id}">${p.name}</option>`).join("")}</optgroup>` +
     (voices.length ? `<optgroup label="Voci del dispositivo">${voices.map(v => `<option value="${esc(v.voiceURI)}">${esc(nice(v.name))}${v.localService === false ? " (solo con internet)" : ""}</option>`).join("")}</optgroup>` : "");
@@ -436,6 +436,7 @@ function play() {
   const i = nextSay(pos);
   if (i < 0) { $("rWho").textContent = ""; $("rText").textContent = "Fine del copione. Bravo!"; $("rCue").textContent = ""; setState("", ""); return; }
   pos = i; current.lastPos = i; saveScripts();
+  prefetch(i);
   const x = items[i];
   $("rScene").textContent = x.scene || "";
   const p = nextSay(i - 1, -1);
@@ -443,6 +444,17 @@ function play() {
   $("rWho").textContent = x.who + (isMine(x) ? " — tocca a te" : "");
   $("rNow").classList.toggle("mine", isMine(x));
   if (isMine(x)) startMine(x); else startOther(x);
+}
+// Prepara in anticipo le prossime battute degli altri (le voci naturali hanno bisogno di qualche secondo)
+function prefetch(from) {
+  let n = 0;
+  for (let j = from; j < items.length && n < 3; j++) {
+    const y = items[j];
+    if (y.type !== "say" || isMine(y)) continue;
+    const vf = voiceFor(y.who);
+    if (vf.piper) Voce.render(vf.piper.file, lineEdits(y).ps, settings.rate).catch(() => {});
+    n++;
+  }
 }
 async function startOther(x) {
   mode = "other";

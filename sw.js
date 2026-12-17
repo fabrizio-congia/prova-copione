@@ -1,4 +1,4 @@
-const V = "prova-copione-7";
+const V = "prova-copione-8";
 const BIG = "prova-copione-voci";
 const FILES = ["./", "index.html", "app.js", "parser.js", "manifest.webmanifest", "lib/vosk.js", "lib/pdf.min.js", "lib/pdf.worker.min.js", "lib/mammoth.browser.min.js", "lib/words.txt", "voice.js", "voice-worker.js", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
