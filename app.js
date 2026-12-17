@@ -29,10 +29,11 @@ $("back").onclick = () => {
 
 // ---------- Riconoscimento vocale (offline) ----------
 let model = null, modelErr = "";
+const DESKTOP = location.protocol === "copione:" || location.protocol === "https:" && /capacitor/i.test(navigator.userAgent) || location.hostname === "localhost" && /Android/i.test(navigator.userAgent);
 const modelBox = $("model");
 async function loadModel() {
   modelBox.className = "status";
-  modelBox.textContent = "Riconoscimento vocale: caricamento… La prima volta scarica la voce italiana (circa 50 MB): può volerci qualche minuto. Dopo funziona anche senza internet.";
+  modelBox.textContent = DESKTOP ? "Riconoscimento vocale: caricamento… La prima volta ci mette qualche secondo in più." : "Riconoscimento vocale: caricamento… La prima volta scarica la voce italiana (circa 50 MB): può volerci qualche minuto. Dopo funziona anche senza internet.";
   try {
     model = await Vosk.createModel(new URL("model/it.tar.gz", location.href).href);
     modelBox.className = "status ready";
@@ -136,7 +137,7 @@ function voiceFor(who) {
 function renderVoices() {
   castVoices(); saveScripts();
   const others = C.characters(items).map(c => c[0]).filter(n => !current.mine.includes(n));
-  $("voicesHint").textContent = "Le «voci naturali» (Sara, Nicola, Serena, Paola, Miro, Riccardo) si scaricano la prima volta che le usi, poi funzionano anche senza internet. Sara e Nicola insieme 93 MB, Serena 114 MB, Paola 63 MB, Miro 64 MB, Riccardo 28 MB. Le altre sono le voci del dispositivo.";
+  $("voicesHint").textContent = DESKTOP ? "Le «voci naturali» (Sara, Nicola, Serena, Paola, Miro, Riccardo) sono già dentro l'app e funzionano senza internet. Le altre sono le voci del dispositivo." : "Le «voci naturali» (Sara, Nicola, Serena, Paola, Miro, Riccardo) si scaricano la prima volta che le usi, poi funzionano anche senza internet. Sara e Nicola insieme 93 MB, Serena 114 MB, Paola 63 MB, Miro 64 MB, Riccardo 28 MB. Le altre sono le voci del dispositivo.";
   const nice = n => n.replace(/^Microsoft\s+/i, "").replace(/\s*-\s*Italian.*$/i, "").replace(/\(Natural\)/i, "(naturale)");
   const vOpts = `<optgroup label="Voci naturali">${Voce.PIPER.map(p => `<option value="${p.id}">${p.name}</option>`).join("")}</optgroup>` +
     (voices.length ? `<optgroup label="Voci del dispositivo">${voices.map(v => `<option value="${esc(v.voiceURI)}">${esc(nice(v.name))}${v.localService === false ? " (solo con internet)" : ""}</option>`).join("")}</optgroup>` : "");
@@ -151,6 +152,22 @@ function renderVoices() {
     row.querySelector("[data-k=pitch]").value = cv.pitch;
   }
 }
+// Preparazione delle voci in anticipo, con avanzamento
+let prepTimer = null;
+$("prepAll").onclick = () => {
+  prepared = "";
+  prefetch(Number($("from").value) || 0);
+  clearInterval(prepTimer);
+  let tot = 0;
+  const upd = () => {
+    const n = Voce.busyCount();
+    tot = Math.max(tot, n);
+    $("prepInfo").textContent = n ? `Preparo le voci: ${tot - n} battute pronte su ${tot}. Puoi anche iniziare la prova: le altre si preparano mentre provi.` : "Tutte le voci sono pronte. Restano salvate: la prossima volta partono subito.";
+    if (!n) clearInterval(prepTimer);
+  };
+  $("prepInfo").textContent = "Preparo le voci…";
+  prepTimer = setInterval(upd, 1000);
+};
 $("voices").onchange = e => {
   const row = e.target.closest(".vrow"); if (!row) return;
   current.voices[row.dataset.who][e.target.dataset.k] = e.target.value;
@@ -446,14 +463,18 @@ function play() {
   if (isMine(x)) startMine(x); else startOther(x);
 }
 // Prepara in anticipo le prossime battute degli altri (le voci naturali hanno bisogno di qualche secondo)
+let prepared = "";
 function prefetch(from) {
-  let n = 0;
-  for (let j = from; j < items.length && n < 3; j++) {
-    const y = items[j];
-    if (y.type !== "say" || isMine(y)) continue;
+  // Prepara in ordine tutte le battute degli altri da qui alla fine (in sottofondo)
+  const sig = current.id + "|" + settings.rate + "|" + JSON.stringify(current.voices);
+  if (prepared === sig) return;
+  prepared = sig;
+  const list = [];
+  for (let j = from; j < items.length; j++) { const y = items[j]; if (y.type === "say" && !isMine(y)) list.push(y); }
+  for (let j = 0; j < from; j++) { const y = items[j]; if (y.type === "say" && !isMine(y)) list.push(y); }
+  for (const y of list) {
     const vf = voiceFor(y.who);
-    if (vf.piper) Voce.render(vf.piper.file, lineEdits(y).ps, settings.rate).catch(() => {});
-    n++;
+    if (vf.piper) Voce.render(vf.piper.file, lineEdits(y).ps, settings.rate, true).catch(() => {});
   }
 }
 async function startOther(x) {
@@ -639,5 +660,11 @@ $("bPause").onclick = () => {
 renderList();
 show("home");
 
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js").then(() => {
+    // La prima volta serve un ricaricamento perché le voci possano usare tutti i processori
+    if (!window.crossOriginIsolated && navigator.serviceWorker.controller && !sessionStorage.getItem("pc_coi")) { sessionStorage.setItem("pc_coi", "1"); location.reload(); }
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!window.crossOriginIsolated && !sessionStorage.getItem("pc_coi")) { sessionStorage.setItem("pc_coi", "1"); location.reload(); } });
+}
 }

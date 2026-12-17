@@ -91,6 +91,8 @@ select{min-height:48px;border:2px solid var(--line);border-radius:12px;padding:0
   <p class="lead">Per ogni personaggio scegli <b>la voce</b> e <b>il tono</b>. Premi <b>Ascolta</b> per sentire come suona.</p>
   <p class="hint" id="voicesHint"></p>
   <div id="voices" class="voices"></div>
+  <p class="row"><button id="prepAll">Prepara tutte le voci adesso</button></p>
+  <p class="hint" id="prepInfo">Le voci naturali hanno bisogno di qualche secondo per ogni battuta. Se le prepari adesso, durante la prova partono subito. Una volta pronte restano salvate.</p>
   <h2 class="step"><span>3</span>Da dove parti?</h2>
   <select id="from"></select>
   <h2 class="step"><span>4</span>Impostazioni</h2>
@@ -174,9 +176,9 @@ select{min-height:48px;border:2px solid var(--line);border-radius:12px;padding:0
 </section>
 </main>
 
-<script src="parser.js?v=8"></script>
+<script src="parser.js?v=9"></script>
 <script src="lib/vosk.js"></script>
-<script src="voice.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="voice.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
