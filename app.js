@@ -200,7 +200,7 @@ function lineEdits(x) {
 Voce.setProgress((file, got, total) => {
   const p = Voce.PIPER.find(v => v.file === file);
   modelBox.className = "status";
-  modelBox.textContent = `Scarico la voce ${p ? p.name.split(" ")[0] : ""} (solo la prima volta): ${total && got < total ? Math.round(got / total * 100) + "%" : Math.round(got / 1e6) + " MB"}`;
+  modelBox.textContent = DESKTOP ? `Carico la voce ${p ? p.name.split(" ")[0] : ""}…` : `Scarico la voce ${p ? p.name.split(" ")[0] : ""} (solo la prima volta): ${total && got < total ? Math.round(got / total * 100) + "%" : Math.round(got / 1e6) + " MB"}`;
 });
 function speakPiece(text, vf, semis) {
   return new Promise(res => {
