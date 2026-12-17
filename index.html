@@ -127,16 +127,42 @@ select{min-height:48px;border:2px solid var(--line);border-radius:12px;padding:0
 .heard{color:var(--soft);font-size:15px;min-height:22px}
 .verdict{font-weight:800;font-size:19px}
 .verdict.good{color:var(--ok)}.verdict.bad{color:var(--bad)}
+.tl{display:grid;gap:12px;padding:16px;border:3px solid var(--gold);border-radius:16px;background:var(--card)}
+.tlHead p{margin:4px 0 0}
+.track{display:flex;align-items:stretch;overflow-x:auto;padding:8px 2px 12px;touch-action:pan-x}
+.blk{flex:none;min-width:70px;min-height:78px;display:grid;align-content:space-between;text-align:left;padding:8px 10px;border-radius:10px;border:2px solid var(--red2);background:var(--bg);font-weight:600;font-size:15px}
+.blk.sel{background:var(--red);color:#fff;border-color:var(--red)}
+.blk.on{outline:4px solid var(--gold)}
+.blk .bt{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.blk .bp{font-size:12px;font-weight:700;opacity:.85}
+.gap{flex:none;cursor:ew-resize;display:grid;place-items:center;touch-action:none;background:repeating-linear-gradient(90deg,transparent 0 6px,var(--line) 6px 8px);border-radius:6px;margin:0 2px}
+.gap span{font-size:12px;font-weight:700;background:var(--gold);color:#1d1416;border-radius:6px;padding:2px 5px;white-space:nowrap;pointer-events:none}
+.tlSel{display:grid;gap:10px}
+.tlSel label{display:grid;gap:6px;font-weight:600}
+.tlSel input{width:100%;accent-color:var(--red)}
+#tlGapRow button{min-width:48px;font-size:20px}
 .ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 </style>
 <section id="run" class="hidden">
   <div class="scene" id="rScene"></div>
   <div class="cue" id="rCue"></div>
   <div class="now" id="rNow"><div class="who" id="rWho"></div><div class="text" id="rText"></div></div>
+  <div id="tl" class="tl hidden">
+    <div class="tlHead"><b>Modifica la battuta di <span id="tlWho"></span></b>
+      <p class="hint">Trascina gli spazi gialli tra i pezzi per allungare o accorciare le pause. Tocca un pezzo per cambiarne il tono.</p></div>
+    <div class="track" id="tlTrack"></div>
+    <div class="tlSel">
+      <div><b>Pezzo scelto:</b> <span id="tlPiece"></span></div>
+      <label>Tono di questo pezzo: <b id="tlPitchV"></b><input type="range" id="tlPitch" min="-8" max="8" step="1"></label>
+      <div class="row" id="tlGapRow"><span>Pausa dopo questo pezzo: <b id="tlGapV"></b></span><button id="tlMinus" aria-label="Pausa più corta">−</button><button id="tlPlus" aria-label="Pausa più lunga">+</button></div>
+    </div>
+    <div class="row"><button id="tlPlay" class="main">▶ Ascolta</button><button id="tlReset">Ripristina</button><button id="tlCancel">Annulla</button><button id="tlDone" class="main">Fatto</button></div>
+  </div>
   <div class="state" id="rState"><span class="dot"></span><span id="rStateT"></span></div>
   <div class="heard" id="rHeard"></div>
   <div class="verdict" id="rVerdict"></div>
   <div class="ctrl">
+    <button id="bEdit">✎ Modifica battuta</button>
     <button id="bHint">Suggerisci</button>
     <button id="bShow">Mostra battuta</button>
     <button id="bDone">Ho finito</button>
@@ -148,8 +174,9 @@ select{min-height:48px;border:2px solid var(--line);border-radius:12px;padding:0
 </section>
 </main>
 
-<script src="parser.js?v=5"></script>
+<script src="parser.js?v=6"></script>
 <script src="lib/vosk.js"></script>
-<script src="app.js?v=5"></script>
+<script src="voice.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

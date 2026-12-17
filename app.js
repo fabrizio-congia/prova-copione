@@ -97,29 +97,31 @@ function newRecognizer() {
 let voices = [];
 const TONES = [["1", "Normale"], ["0.75", "Grave"], ["1.3", "Acuto"], ["0.55", "Molto grave"], ["1.6", "Molto acuto"]];
 function loadVoices() {
-  voices = (speechSynthesis.getVoices() || []).filter(v => /^it/i.test(v.lang));
+  voices = (window.speechSynthesis && speechSynthesis.getVoices() || []).filter(v => /^it/i.test(v.lang));
   // Prima le voci che funzionano senza internet
   voices.sort((a, b) => (b.localService === true) - (a.localService === true));
   if (current && !$("setup").classList.contains("hidden")) renderVoices();
 }
 if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+const voiceExists = id => Voce.PIPER.some(p => p.id === id) || voices.some(v => v.voiceURI === id);
 // Voce e tono di ogni personaggio: assegnati in automatico, modificabili
 function castVoices() {
   if (!current) return {};
   current.voices = current.voices || {};
   const others = C.characters(items).map(c => c[0]).filter(n => !current.mine.includes(n));
-  // In automatico solo voci che funzionano senza internet (se ce ne sono)
-  const pool = voices.some(v => v.localService !== false) ? voices.filter(v => v.localService !== false) : voices;
-  const n = Math.max(1, pool.length);
-  // Se il dispositivo ora ha più voci di prima, rifaccio le scelte automatiche
-  const redo = current.voicePool !== pool.length;
-  current.voicePool = pool.length;
+  // In automatico: prima le voci naturali, poi quelle del dispositivo che vanno senza internet
+  const local = voices.filter(v => v.localService !== false).map(v => v.voiceURI);
+  const pool = [...Voce.PIPER.map(p => p.id), ...local];
+  const n = pool.length;
+  const sig = pool.join("|");
+  const redo = current.voicePoolSig !== sig;
+  current.voicePoolSig = sig;
   let k = 0;
   for (const name of others) {
     const cv = current.voices[name];
-    const keep = cv && cv.auto === false && (!cv.voice || voices.some(v => v.voiceURI === cv.voice));
-    if (!keep && (redo || !cv || !voices.some(v => v.voiceURI === cv.voice)))
-      current.voices[name] = { voice: pool.length ? pool[k % n].voiceURI : "", pitch: TONES[Math.floor(k / n) % TONES.length][0], auto: true };
+    const keep = cv && cv.auto === false && voiceExists(cv.voice);
+    if (!keep && (redo || !cv || !voiceExists(cv.voice)))
+      current.voices[name] = { voice: pool[k % n], pitch: TONES[Math.floor(k / n) % TONES.length][0], auto: true };
     k++;
   }
   return current.voices;
@@ -128,16 +130,16 @@ function voiceFor(who) {
   const vs = current && current.voices || {};
   const part = who && (vs[who] ? who : C.splitWho(who).find(p => vs[p]));
   const cv = part ? vs[part] : null;
-  return { v: (cv && voices.find(v => v.voiceURI === cv.voice)) || voices[0], pitch: cv ? Number(cv.pitch) : 1 };
+  const piper = cv && Voce.PIPER.find(p => p.id === cv.voice);
+  return { piper, v: (cv && voices.find(v => v.voiceURI === cv.voice)) || voices[0], pitch: cv ? Number(cv.pitch) : 1 };
 }
 function renderVoices() {
   castVoices(); saveScripts();
   const others = C.characters(items).map(c => c[0]).filter(n => !current.mine.includes(n));
-  $("voicesHint").textContent = voices.length
-    ? `Voci italiane su questo dispositivo: ${voices.length}.`
-    : "Su questo dispositivo non ho trovato voci italiane.";
+  $("voicesHint").textContent = "«Paola» e «Riccardo» sono le voci naturali: la prima volta che le usi si scaricano (Paola 63 MB, Riccardo 28 MB), poi funzionano anche senza internet. Le altre sono le voci del dispositivo.";
   const nice = n => n.replace(/^Microsoft\s+/i, "").replace(/\s*-\s*Italian.*$/i, "").replace(/\(Natural\)/i, "(naturale)");
-  const vOpts = voices.map(v => `<option value="${esc(v.voiceURI)}">${esc(nice(v.name))}${v.localService === false ? " (solo con internet)" : ""}</option>`).join("");
+  const vOpts = `<optgroup label="Voci naturali">${Voce.PIPER.map(p => `<option value="${p.id}">${p.name}</option>`).join("")}</optgroup>` +
+    (voices.length ? `<optgroup label="Voci del dispositivo">${voices.map(v => `<option value="${esc(v.voiceURI)}">${esc(nice(v.name))}${v.localService === false ? " (solo con internet)" : ""}</option>`).join("")}</optgroup>` : "");
   const tOpts = TONES.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
   $("voices").innerHTML = others.map(n => `<div class="vrow" data-who="${esc(n)}"><b>${esc(n)}</b>
     <label>Voce<select data-k="voice">${vOpts}</select></label>
@@ -157,8 +159,86 @@ $("voices").onchange = e => {
 };
 $("voices").onclick = e => {
   const row = e.target.closest(".vrow");
-  if (row && e.target.dataset.try) { const n = row.dataset.who; speak("Sono " + n.toLowerCase() + ", e questa è la mia voce.", 1, n); }
+  if (row && e.target.dataset.try) { const n = row.dataset.who; playLine({ who: n, text: "Sono " + n.toLowerCase() + ", e questa è la mia voce." }); }
 };
+
+// ---------- Battuta a pezzi: pause e tono ----------
+let outCtx = null, playToken = 0, sources = [];
+function getOut() {
+  if (!outCtx) outCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (outCtx.state === "suspended") outCtx.resume().catch(() => {});
+  return outCtx;
+}
+function sleep(ms, tok) {
+  return new Promise(res => { const end = Date.now() + ms; const t = setInterval(() => { if (Date.now() >= end || tok !== playToken) { clearInterval(t); res(); } }, 30); });
+}
+function stopLine() { playToken++; stopSpeak(); for (const s of sources) { try { s.stop(); } catch {} } sources = []; }
+// Le modifiche di una battuta (pause dopo ogni pezzo, tono di ogni pezzo)
+function lineEdits(x) {
+  const ps = Voce.pieces(C.speakable(x.text));
+  const saved = x.id != null && current && current.edits && current.edits[x.id];
+  if (saved && saved.text === x.text && saved.gaps.length === ps.length) return { ps, e: saved };
+  return { ps, e: { text: x.text, gaps: ps.map(Voce.defaultGap), pitch: ps.map(() => 0) } };
+}
+Voce.setProgress((file, got, total) => {
+  const p = Voce.PIPER.find(v => v.file === file);
+  modelBox.className = "status";
+  modelBox.textContent = `Scarico la voce ${p ? p.name.split(" ")[0] : ""} (solo la prima volta): ${total ? Math.round(got / total * 100) + "%" : Math.round(got / 1e6) + " MB"}`;
+});
+function speakPiece(text, vf, semis) {
+  return new Promise(res => {
+    if (!("speechSynthesis" in window)) return res();
+    const u = new SpeechSynthesisUtterance(text);
+    if (vf.v) { u.voice = vf.v; u.lang = vf.v.lang; } else u.lang = "it-IT";
+    u.rate = settings.rate;
+    u.pitch = Math.max(0.1, Math.min(2, vf.pitch * Math.pow(2, (semis || 0) / 12)));
+    u.onend = () => res(); u.onerror = () => res();
+    speechSynthesis.speak(u);
+  });
+}
+async function playLine(x, opts = {}) {
+  stopLine();
+  const my = playToken;
+  getOut();
+  const { ps, e } = opts.edit || lineEdits(x);
+  if (!ps.length) return true;
+  const vf = voiceFor(x.who);
+  if (vf.piper) {
+    let rs = null;
+    try {
+      if (opts.onPrepare) opts.onPrepare();
+      rs = await Voce.render(vf.piper.file, ps, settings.rate);
+      restoreModelBox();
+    } catch (err) {
+      alertBox("La voce " + vf.piper.name + " non si è caricata: uso la voce del dispositivo.");
+    }
+    if (my !== playToken) return false;
+    if (rs) {
+      const ctx = getOut();
+      const baseSemi = 12 * Math.log2(vf.pitch) * 0.6;
+      let t = ctx.currentTime + 0.08;
+      rs.forEach((r, i) => {
+        const pcm = Voce.pitchShift(r.pcm, baseSemi + (e.pitch[i] || 0), r.rate);
+        const b = ctx.createBuffer(1, pcm.length, r.rate); b.copyToChannel(pcm, 0);
+        const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(t); sources.push(s);
+        if (opts.onPiece) { const at = t; setTimeout(() => my === playToken && opts.onPiece(i), Math.max(0, (at - ctx.currentTime) * 1000)); }
+        t += b.duration + (i < rs.length - 1 ? e.gaps[i] : 0);
+      });
+      await sleep((t - ctx.currentTime) * 1000 + 50, my);
+      if (opts.onPiece && my === playToken) opts.onPiece(-1);
+      return my === playToken;
+    }
+  }
+  for (let i = 0; i < ps.length; i++) {
+    if (opts.onPiece) opts.onPiece(i);
+    await speakPiece(ps[i], vf, e.pitch[i]);
+    if (my !== playToken) return false;
+    if (i < ps.length - 1) await sleep(e.gaps[i] * 1000, my);
+    if (my !== playToken) return false;
+  }
+  if (opts.onPiece) opts.onPiece(-1);
+  return true;
+}
 function chunks(t) {
   const parts = t.match(/[^.!?…]+[.!?…]*\s*/g) || [t];
   const out = []; let buf = "";
@@ -173,6 +253,7 @@ function speak(text, rateMul = 1, who = "") {
     speechSynthesis.cancel();
     const my = ++speakToken;
     const { v, pitch } = voiceFor(who);
+    void pitch;
     const list = chunks(text);
     let i = 0;
     const next = () => {
@@ -182,7 +263,6 @@ function speak(text, rateMul = 1, who = "") {
       if (v) u.voice = v;
       u.lang = v ? v.lang : "it-IT";
       u.rate = settings.rate * rateMul;
-      u.pitch = pitch;
       u.onend = next; u.onerror = next;
       speechSynthesis.speak(u);
     };
@@ -336,7 +416,7 @@ function nextSay(from, dir = 1) {
 }
 function setState(cls, t) { $("rState").className = "state " + cls; $("rStateT").textContent = t; }
 function stopAll() {
-  stopSpeak(); feeding = false; clearInterval(timer); timer = null; mode = "idle";
+  stopLine(); feeding = false; clearInterval(timer); timer = null; mode = "idle";
   if (rec) { try { rec.remove(); } catch {} rec = null; }
 }
 function renderWords(final) {
@@ -370,7 +450,8 @@ async function startOther(x) {
   $("rText").innerHTML = parenToHtml(x.text);
   if (paused) { setState("", "In pausa"); return; }
   setState("speaking", "Legge " + x.who.toLowerCase() + "…");
-  const done = await speak(C.speakable(x.text), 1, x.who);
+  const done = await playLine(x, { onPrepare: () => setState("speaking", "Preparo la voce di " + x.who.toLowerCase() + "…") });
+  if (mode === "other") setState("", "");
   if (done && mode === "other" && !paused) { pos++; play(); }
 }
 function startMine(x) {
@@ -441,6 +522,90 @@ function evaluate() {
     setState("", "Tocca «Riprova» o «Avanti».");
   }
 }
+// ---------- Modifica della battuta: timeline ----------
+let ed = null; // { x, ps, e, sel }
+const PXS = 110; // pixel per secondo
+function editTarget() {
+  const x = items[pos];
+  if (x && x.type === "say" && !isMine(x)) return x;
+  const p = nextSay(pos - 1, -1);
+  return p >= 0 && !isMine(items[p]) ? items[p] : null;
+}
+function pieceSecs(i) {
+  const vf = voiceFor(ed.x.who);
+  const k = vf.piper && Voce.known(vf.piper.file, settings.rate, ed.ps[i]);
+  return k ? k.pcm.length / k.rate : Math.max(0.35, ed.ps[i].length * 0.068 / settings.rate);
+}
+function openEditor() {
+  const x = editTarget();
+  if (!x) { setState("", "Qui non c'è una battuta da modificare."); return; }
+  stopAll(); paused = true; $("bPause").textContent = "Riprendi";
+  const { ps, e } = lineEdits(x);
+  ed = { x, ps, e: JSON.parse(JSON.stringify(e)), sel: 0 };
+  $("tlWho").textContent = x.who;
+  $("tl").classList.remove("hidden");
+  renderTrack();
+  $("tl").scrollIntoView({ block: "nearest" });
+  setState("", "Modifica la battuta, poi premi «Fatto».");
+}
+function renderTrack() {
+  const html = [];
+  ed.ps.forEach((p, i) => {
+    const st = ed.e.pitch[i] || 0;
+    html.push(`<button class="blk${i === ed.sel ? " sel" : ""}" data-i="${i}" style="width:${Math.round(pieceSecs(i) * PXS)}px"><span class="bt">${esc(p)}</span><span class="bp">${st ? "Tono " + (st > 0 ? "+" : "") + st : "Tono normale"}</span></button>`);
+    if (i < ed.ps.length - 1) html.push(`<div class="gap" data-g="${i}" style="width:${Math.max(30, Math.round(ed.e.gaps[i] * PXS))}px" title="Trascina per cambiare la pausa"><span>${ed.e.gaps[i].toFixed(2).replace(".", ",")} s</span></div>`);
+  });
+  $("tlTrack").innerHTML = html.join("");
+  const st = ed.e.pitch[ed.sel] || 0;
+  $("tlPiece").textContent = "«" + ed.ps[ed.sel] + "»";
+  $("tlPitch").value = st;
+  $("tlPitchV").textContent = st ? (st > 0 ? "+" : "") + st : "normale";
+  const last = ed.sel >= ed.ps.length - 1;
+  $("tlGapRow").classList.toggle("hidden", last);
+  if (!last) $("tlGapV").textContent = ed.e.gaps[ed.sel].toFixed(2).replace(".", ",") + " s";
+}
+$("tlTrack").onclick = e => {
+  const b = e.target.closest(".blk"); if (!b) return;
+  ed.sel = Number(b.dataset.i); renderTrack();
+};
+$("tlTrack").onpointerdown = e => {
+  const g = e.target.closest(".gap"); if (!g) return;
+  e.preventDefault();
+  const i = Number(g.dataset.g), x0 = e.clientX, g0 = ed.e.gaps[i];
+  g.setPointerCapture(e.pointerId);
+  const move = ev => {
+    ed.e.gaps[i] = Math.max(0, Math.min(4, Math.round((g0 + (ev.clientX - x0) / PXS) * 20) / 20));
+    g.style.width = Math.max(30, Math.round(ed.e.gaps[i] * PXS)) + "px";
+    g.querySelector("span").textContent = ed.e.gaps[i].toFixed(2).replace(".", ",") + " s";
+  };
+  const up = () => { g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); g.removeEventListener("pointercancel", up); renderTrack(); };
+  g.addEventListener("pointermove", move); g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up);
+};
+$("tlPitch").oninput = () => { ed.e.pitch[ed.sel] = Number($("tlPitch").value); renderTrack(); };
+const nudge = d => { const g = ed.e.gaps, i = ed.sel; if (i < g.length - 1 || i < ed.ps.length - 1) { g[i] = Math.max(0, Math.min(4, Math.round((g[i] + d) * 20) / 20)); renderTrack(); } };
+$("tlMinus").onclick = () => nudge(-0.05);
+$("tlPlus").onclick = () => nudge(0.05);
+$("tlPlay").onclick = async () => {
+  setState("speaking", "Ascolto della battuta…");
+  await playLine(ed.x, {
+    edit: { ps: ed.ps, e: ed.e },
+    onPrepare: () => setState("speaking", "Preparo la voce…"),
+    onPiece: i => { for (const b of $("tlTrack").querySelectorAll(".blk")) b.classList.toggle("on", Number(b.dataset.i) === i); }
+  });
+  if (ed) { renderTrack(); setState("", "Modifica la battuta, poi premi «Fatto»."); }
+};
+$("tlReset").onclick = () => { ed.e.gaps = ed.ps.map(Voce.defaultGap); ed.e.pitch = ed.ps.map(() => 0); renderTrack(); };
+$("tlDone").onclick = () => {
+  stopLine();
+  current.edits = current.edits || {};
+  current.edits[ed.x.id] = ed.e; saveScripts();
+  $("tl").classList.add("hidden");
+  pos = ed.x.id; ed = null;
+  paused = false; $("bPause").textContent = "Pausa";
+  play();
+};
+$("tlCancel").onclick = () => { stopLine(); $("tl").classList.add("hidden"); ed = null; setState("", "In pausa: premi «Riprendi»."); };
+$("bEdit").onclick = openEditor;
 $("bHint").onclick = () => { if (mode === "mine") hint(false); };
 $("bShow").onclick = () => {
   if (mode !== "mine") return;
